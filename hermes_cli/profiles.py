@@ -434,10 +434,10 @@ def _read_distribution_meta(profile_dir: Path) -> tuple:
     Failures (missing file, bad YAML) are swallowed — a bad manifest should
     never break ``hermes profile list`` for an unrelated profile.
     """
-    mf_path = profile_dir / "distribution.yaml"
-    if not mf_path.is_file():
-        return None, None, None
     try:
+        mf_path = profile_dir / "distribution.yaml"
+        if not mf_path.is_file():
+            return None, None, None
         import yaml
         with open(mf_path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
@@ -454,10 +454,10 @@ def _read_distribution_meta(profile_dir: Path) -> tuple:
 
 def _read_config_model(profile_dir: Path) -> tuple:
     """Read model/provider from a profile's config.yaml. Returns (model, provider)."""
-    config_path = profile_dir / "config.yaml"
-    if not config_path.exists():
-        return None, None
     try:
+        config_path = profile_dir / "config.yaml"
+        if not config_path.exists():
+            return None, None
         import yaml
         with open(config_path, "r", encoding="utf-8") as f:
             cfg = yaml.safe_load(f) or {}
@@ -480,17 +480,28 @@ def _check_gateway_running(profile_dir: Path) -> bool:
         return False
 
 
+def _path_exists_safe(path: Path) -> bool:
+    """Like Path.exists(), but never let an inaccessible profile break listing."""
+    try:
+        return path.exists()
+    except Exception:
+        return False
+
+
 def _count_skills(profile_dir: Path) -> int:
     """Count installed skills in a profile."""
-    skills_dir = profile_dir / "skills"
-    if not skills_dir.is_dir():
+    try:
+        skills_dir = profile_dir / "skills"
+        if not skills_dir.is_dir():
+            return 0
+        count = 0
+        for md in skills_dir.rglob("SKILL.md"):
+            if is_excluded_skill_path(md):
+                continue
+            count += 1
+        return count
+    except Exception:
         return 0
-    count = 0
-    for md in skills_dir.rglob("SKILL.md"):
-        if is_excluded_skill_path(md):
-            continue
-        count += 1
-    return count
 
 
 # ---------------------------------------------------------------------------
@@ -519,10 +530,10 @@ def read_profile_meta(profile_dir: Path) -> dict:
     profile.yaml on an unrelated profile must not break
     ``hermes profile list``.
     """
-    path = _profile_yaml_path(profile_dir)
-    if not path.is_file():
-        return {"description": "", "description_auto": False}
     try:
+        path = _profile_yaml_path(profile_dir)
+        if not path.is_file():
+            return {"description": "", "description_auto": False}
         import yaml
         with open(path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
@@ -591,7 +602,7 @@ def list_profiles() -> List[ProfileInfo]:
             gateway_running=_check_gateway_running(default_home),
             model=model,
             provider=provider,
-            has_env=(default_home / ".env").exists(),
+            has_env=_path_exists_safe(default_home / ".env"),
             skill_count=_count_skills(default_home),
             distribution_name=dist_name,
             distribution_version=dist_version,
@@ -620,9 +631,9 @@ def list_profiles() -> List[ProfileInfo]:
                 gateway_running=_check_gateway_running(entry),
                 model=model,
                 provider=provider,
-                has_env=(entry / ".env").exists(),
+                has_env=_path_exists_safe(entry / ".env"),
                 skill_count=_count_skills(entry),
-                alias_path=alias_path if alias_path.exists() else None,
+                alias_path=alias_path if _path_exists_safe(alias_path) else None,
                 distribution_name=dist_name,
                 distribution_version=dist_version,
                 distribution_source=dist_source,
